@@ -1,122 +1,114 @@
-import { useState } from 'react'
 import { useTrockaStore } from '../../store'
-import { competenciaLabel, competenciasDisponiveis } from '../../utils/calculations'
 
 export default function ControleComTur() {
-  const { correspondentes, controleComTur } = useTrockaStore()
-  const [competencia, setCompetencia] = useState(() => {
-    const d = new Date()
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-  })
+  const { getComTur } = useTrockaStore()
+  const rows = getComTur()
 
-  const corrMap = new Map(correspondentes.map(c => [c.id, c]))
-  const items = controleComTur().filter(item => item.competencia === competencia)
+  const fmt = (v: number) => v ? 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '—'
+  const fmtK = (v: number) => {
+    const a = Math.abs(v)
+    if (a >= 1e6) return 'R$ ' + (v / 1e6).toFixed(1) + 'M'
+    if (a >= 1e3) return 'R$ ' + (v / 1e3).toFixed(0) + 'K'
+    return 'R$ ' + v.toFixed(0)
+  }
 
-  const totalV = items.reduce((s, i) => s + i.totalV, 0)
-  const totalT = items.reduce((s, i) => s + i.totalT, 0)
-  const totalTC = items.reduce((s, i) => s + i.totalTC, 0)
-  const totalComTur = items.reduce((s, i) => s + i.comTur, 0)
-  const totalTrocka = items.reduce((s, i) => s + i.recTrocka, 0)
+  const totVLiq = rows.reduce((s, r) => s + r.vLiq, 0)
+  const totTLiq = rows.reduce((s, r) => s + r.tLiq, 0)
+  const totTCLiq = rows.reduce((s, r) => s + r.tcLiq, 0)
+  const totComTur = rows.reduce((s, r) => s + r.comTur, 0)
+  const totTrocka = rows.reduce((s, r) => s + r.resultadoTrocka, 0)
 
-  const fmt = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+  function exportarCSV() {
+    let csv = 'Loja;Correspondente;V Líq;T Líq (Trocka);TC Líq;Base (V+TC);Com Tur 70%;Result. Trocka\n'
+    rows.forEach(r => {
+      csv += `${String(r.loja).padStart(3,'0')};${r.nome};${r.vLiq.toFixed(2)};${r.tLiq.toFixed(2)};${r.tcLiq.toFixed(2)};${r.baseRateio.toFixed(2)};${r.comTur.toFixed(2)};${r.resultadoTrocka.toFixed(2)}\n`
+    })
+    const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = 'Controle_Com_Tur.csv'
+    a.click()
+  }
 
   return (
     <div>
       <div className="page-header">
         <div className="page-header-left">
           <h1>Controle Com Tur</h1>
-          <p>Comissão de Turismo por correspondente — V + TC (70%) e T (100% Trocka)</p>
+          <p>Resultado por correspondente — V+TC × 70% / T 100% Trocka</p>
         </div>
         <div className="page-header-actions">
-          <select
-            className="form-select"
-            style={{ width: 160 }}
-            value={competencia}
-            onChange={e => setCompetencia(e.target.value)}
-          >
-            {competenciasDisponiveis().map(c => (
-              <option key={c} value={c}>{competenciaLabel(c)}</option>
-            ))}
-          </select>
+          <button className="btn btn-ghost btn-sm" onClick={exportarCSV}>Exportar CSV</button>
         </div>
       </div>
 
       <div className="metrics-grid">
-        <div className="card card-sm">
-          <div className="card-title">Vendas Líq (V)</div>
-          <div className="card-value blue">{fmt(totalV)}</div>
+        <div className="metric">
+          <div className="m-lbl">Correspondentes ativos</div>
+          <div className="m-val b">{rows.length}</div>
         </div>
-        <div className="card card-sm">
-          <div className="card-title">TC Líquido</div>
-          <div className="card-value blue">{fmt(totalTC)}</div>
+        <div className="metric">
+          <div className="m-lbl">Receita líq. (V+TC)</div>
+          <div className="m-val g">{fmtK(totVLiq + totTCLiq)}</div>
+          <div className="m-delta">após imposto 4,65%</div>
         </div>
-        <div className="card card-sm">
-          <div className="card-title">T Líquido (Trocka)</div>
-          <div className="card-value">{fmt(totalT)}</div>
+        <div className="metric">
+          <div className="m-lbl">Com Tur correspondente</div>
+          <div className="m-val g">{fmtK(totComTur)}</div>
+          <div className="m-delta">70% de V+TC líquidos</div>
         </div>
-        <div className="card card-sm">
-          <div className="card-title">Com Tur Total (70%)</div>
-          <div className="card-value positive">{fmt(totalComTur)}</div>
-        </div>
-        <div className="card card-sm">
-          <div className="card-title">Resultado Trocka (30%+T)</div>
-          <div className="card-value">{fmt(totalTrocka)}</div>
+        <div className="metric">
+          <div className="m-lbl">Resultado Trocka</div>
+          <div className="m-val a">{fmtK(totTrocka)}</div>
+          <div className="m-delta">30% V+TC + 100% T</div>
         </div>
       </div>
 
       <div className="card">
-        {items.length === 0 ? (
-          <div className="empty-state">
-            <p>Nenhuma operação importada para {competenciaLabel(competencia)}.</p>
-            <a href="/importar" className="btn btn-primary" style={{ marginTop: 16 }}>Importar arquivo</a>
+        {rows.length === 0 ? (
+          <div className="card-body">
+            <div className="empty-state">
+              <p>Importe os arquivos de Vendas e Transferências para gerar o Controle Com Tur.</p>
+              <a href="/importar" className="btn btn-primary" style={{ marginTop: 16 }}>Importar arquivos</a>
+            </div>
           </div>
         ) : (
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Correspondente</th>
-                  <th className="td-right">V Líq</th>
-                  <th className="td-right">TC Líq</th>
-                  <th className="td-right">T Líq</th>
-                  <th className="td-right">Base (V+TC)</th>
-                  <th className="td-right">Com Tur (70%)</th>
-                  <th className="td-right">Trocka (30%+T)</th>
+                  <th>Loja</th><th>Correspondente</th>
+                  <th className="num">V — Líq.</th>
+                  <th className="num">T — Trocka</th>
+                  <th className="num">TC — Líq.</th>
+                  <th className="num">Base (V+TC)</th>
+                  <th className="num">Com Tur 70%</th>
+                  <th className="num">Result. Trocka</th>
                 </tr>
               </thead>
               <tbody>
-                {items
-                  .sort((a, b) => b.comTur - a.comTur)
-                  .map(item => {
-                    const corr = corrMap.get(item.correspondentId)
-                    const base = item.totalV + item.totalTC
-                    return (
-                      <tr key={`${item.correspondentId}-${item.competencia}`}>
-                        <td>
-                          <div className="flex items-center gap-2">
-                            <span className="badge badge-gray td-mono">{corr?.loja ?? '?'}</span>
-                            <span>{corr?.nome ?? item.correspondentId}</span>
-                          </div>
-                        </td>
-                        <td className="td-right">{fmt(item.totalV)}</td>
-                        <td className="td-right">{fmt(item.totalTC)}</td>
-                        <td className="td-right text-muted">{fmt(item.totalT)}</td>
-                        <td className="td-right">{fmt(base)}</td>
-                        <td className="td-right font-bold text-blue">{fmt(item.comTur)}</td>
-                        <td className="td-right">{fmt(item.recTrocka)}</td>
-                      </tr>
-                    )
-                  })}
+                {rows.map(r => (
+                  <tr key={r.loja}>
+                    <td className="font-mono" style={{ fontSize: 11 }}>{String(r.loja).padStart(3, '0')}</td>
+                    <td style={{ color: 'var(--text)', fontWeight: 500 }}>{r.nome}</td>
+                    <td className="num">{fmt(r.vLiq)}</td>
+                    <td className="num amb">{r.tLiq ? fmt(r.tLiq) : '—'}</td>
+                    <td className="num">{fmt(r.tcLiq)}</td>
+                    <td className="num" style={{ color: 'var(--text)' }}>{fmt(r.baseRateio)}</td>
+                    <td className="num pos" style={{ fontWeight: 600 }}>{fmt(r.comTur)}</td>
+                    <td className="num amb">{fmt(r.resultadoTrocka)}</td>
+                  </tr>
+                ))}
               </tbody>
               <tfoot>
-                <tr className="tr-total">
-                  <td>Total ({items.length} correspondentes)</td>
-                  <td className="td-right">{fmt(totalV)}</td>
-                  <td className="td-right">{fmt(totalTC)}</td>
-                  <td className="td-right">{fmt(totalT)}</td>
-                  <td className="td-right">{fmt(totalV + totalTC)}</td>
-                  <td className="td-right text-blue">{fmt(totalComTur)}</td>
-                  <td className="td-right">{fmt(totalTrocka)}</td>
+                <tr>
+                  <td colSpan={2}>Total ({rows.length} correspondentes)</td>
+                  <td className="num">{fmt(totVLiq)}</td>
+                  <td className="num amb">{fmt(totTLiq)}</td>
+                  <td className="num">{fmt(totTCLiq)}</td>
+                  <td className="num">{fmt(totVLiq + totTCLiq)}</td>
+                  <td className="num pos">{fmt(totComTur)}</td>
+                  <td className="num amb">{fmt(totTrocka)}</td>
                 </tr>
               </tfoot>
             </table>

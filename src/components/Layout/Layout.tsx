@@ -1,101 +1,84 @@
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { NavLink, Outlet } from 'react-router-dom'
+import { useTrockaStore } from '../../store'
 
 const nav = [
   {
-    section: 'Geral',
+    section: 'Módulos',
     items: [
-      { to: '/', label: 'Dashboard', icon: '▦' },
+      { to: '/importar',          label: 'Importação',        icon: '↑', badge: '' },
+      { to: '/turismo/operacoes', label: 'Operações V',       icon: '▦', badge: 'v' },
+      { to: '/turismo/ttc',       label: 'Operações T/TC',    icon: '⇄', badge: 'ttc' },
+      { to: '/turismo/reatribuir',label: 'Reatribuições',     icon: '⚠', badge: 'reat' },
+    ],
+  },
+  {
+    section: 'Resultado',
+    items: [
+      { to: '/turismo/controle',  label: 'Controle Com Tur',  icon: '▤', badge: '' },
+      { to: '/comissao-geral',    label: 'Comissão Geral',    icon: '◧', badge: '' },
+      { to: '/demonstrativo',     label: 'Demonstrativo PDF', icon: '⬡', badge: '' },
     ],
   },
   {
     section: 'Cadastros',
     items: [
-      { to: '/correspondentes', label: 'Correspondentes', icon: '◉' },
-      { to: '/clientes', label: 'Clientes', icon: '◈' },
-    ],
-  },
-  {
-    section: 'Importação',
-    items: [
-      { to: '/importar', label: 'Importar Arquivos', icon: '↑' },
-    ],
-  },
-  {
-    section: 'Turismo',
-    items: [
-      { to: '/turismo/operacoes', label: 'Operações', icon: '≡' },
-      { to: '/turismo/controle', label: 'Controle Com Tur', icon: '▤' },
-    ],
-  },
-  {
-    section: 'Lançamentos',
-    items: [
-      { to: '/lancamentos', label: 'Lançamentos Manuais', icon: '✎' },
-      { to: '/ptax', label: 'PTAX', icon: '$' },
-    ],
-  },
-  {
-    section: 'Apuração',
-    items: [
-      { to: '/comissao-geral', label: 'Comissão Geral', icon: '◧' },
-      { to: '/dre', label: 'DRE', icon: '◫' },
-      { to: '/demonstrativo', label: 'Demonstrativo PDF', icon: '⬡' },
+      { to: '/correspondentes',   label: 'Correspondentes',   icon: '◉', badge: '' },
+      { to: '/lancamentos',       label: 'Lançamentos',       icon: '✎', badge: '' },
     ],
   },
 ]
 
-const pageTitles: Record<string, string> = {
-  '/': 'Dashboard',
-  '/correspondentes': 'Correspondentes',
-  '/clientes': 'Clientes',
-  '/importar': 'Importar Arquivos',
-  '/turismo/operacoes': 'Operações de Turismo',
-  '/turismo/controle': 'Controle Com Tur',
-  '/lancamentos': 'Lançamentos Manuais',
-  '/ptax': 'PTAX',
-  '/comissao-geral': 'Controle Comissão Geral',
-  '/dre': 'DRE',
-  '/demonstrativo': 'Demonstrativo PDF',
-}
-
 export default function Layout() {
-  const location = useLocation()
-  const title = pageTitles[location.pathname] ?? 'Trocka'
+  const { opsV, opsT, opsTC } = useTrockaStore()
+
+  const pendentes = opsV.filter(op => op.pendente).length
+  const totalV = opsV.length
+  const totalTTC = opsT.length + opsTC.length
+
+  const badges: Record<string, { count: number; color?: string }> = {
+    v:    { count: totalV,    color: 'var(--accent)' },
+    ttc:  { count: totalTTC, color: 'var(--green)' },
+    reat: { count: pendentes, color: 'var(--red)' },
+  }
 
   return (
     <div className="app-layout">
-      <aside className="sidebar">
-        <div className="sidebar-logo">
-          <div className="logo-mark">T</div>
-          <span className="logo-text">trocka</span>
-        </div>
+      <header className="topbar">
+        <div className="topbar-logo">&#x29C9; <span>trocka</span></div>
+        <div className="topbar-sep" />
+        <div className="topbar-title">Controle de Turismo</div>
+      </header>
 
+      <aside className="sidebar">
         {nav.map(group => (
-          <div className="sidebar-section" key={group.section}>
-            <div className="sidebar-section-label">{group.section}</div>
-            {group.items.map(item => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.to === '/'}
-                className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}
-              >
-                <span style={{ fontSize: 16, width: 18, textAlign: 'center', flexShrink: 0 }}>{item.icon}</span>
-                {item.label}
-              </NavLink>
-            ))}
+          <div key={group.section}>
+            <div className="nav-sec">{group.section}</div>
+            {group.items.map(item => {
+              const b = item.badge ? badges[item.badge] : null
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  className={({ isActive }) => `sidebar-link${isActive ? ' active' : ''}`}
+                >
+                  <span style={{ fontSize: 14, width: 16, textAlign: 'center', flexShrink: 0 }}>{item.icon}</span>
+                  {item.label}
+                  {b && b.count > 0 && (
+                    <span className="nav-badge" style={{ background: b.color, color: b.color === 'var(--green)' ? '#000' : '#fff' }}>
+                      {b.count}
+                    </span>
+                  )}
+                </NavLink>
+              )
+            })}
           </div>
         ))}
       </aside>
 
       <div className="main-content">
-        <header className="topbar">
-          <span className="topbar-title">{title}</span>
-          <span className="topbar-badge">Turma 2026</span>
-        </header>
-        <main className="page-body">
+        <div className="page-body">
           <Outlet />
-        </main>
+        </div>
       </div>
     </div>
   )
